@@ -831,6 +831,9 @@ decode_execute_wrapper (struct iqueue_entry *current)
     }
 }	/* decode_execute_wrapper() */
 
+#include "wdx.c"
+#include "ydx.c"
+
 /*---------------------------------------------------------------------------*/
 /*!Reset the CPU                                                             */
 /*---------------------------------------------------------------------------*/
@@ -908,6 +911,8 @@ cpu_reset ()
   except_handle (EXCEPT_RESET, 0);
   update_pc ();
 
+  tensor_reset ();
+
   except_pending = 0;
   cpu_state.pc   = cpu_state.sprs[SPR_SR] & SPR_SR_EPH ?
     0xf0000000 + EXCEPT_RESET : EXCEPT_RESET;
@@ -949,6 +954,7 @@ cpu_clock ()
 
   decode_execute_wrapper (&cpu_state.iqueue);
   update_pc ();
+  tensor_schedule ();
   return  0;
 
 }	/* cpu_clock() */

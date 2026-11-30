@@ -744,11 +744,21 @@ INSTRUCTION (l_jr) {
     }
 }
 INSTRUCTION (l_rfe) {
+  if (tensor_running)
+    {
+      except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
+      return;
+    }
   pcnext = cpu_state.sprs[SPR_EPCR_BASE];
   mtspr(SPR_SR, cpu_state.sprs[SPR_ESR_BASE]);
 }
 INSTRUCTION (l_nop) {
   uint32_t k = PARAM0;
+  if (tensor_running && k != NOP_NOP)
+    {
+      except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
+      return;
+    }
   switch (k)
     {
     case NOP_NOP:
@@ -904,9 +914,17 @@ INSTRUCTION (l_mtspr) {
   uint16_t regno = PARAM0 | PARAM2;
   uorreg_t value = PARAM1;
 
+  if (regno >= OR1K_EXT_SPR_GROUP && regno <= OR1K_EXT_SPR_GROUP + 2)
+    {
+      except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
+      return;
+    }
+
   if ((regno == SPR_FPCSR) ||
       (cpu_state.sprs[SPR_SR] & SPR_SR_SM))
     mtspr(regno, value);
+  else if (tensor_running)
+    except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
   else {
     PRINTF("WARNING: trying to write SPR while SR[SUPV] is cleared.\n");
     sim_done();
@@ -916,6 +934,12 @@ INSTRUCTION (l_mfspr) {
   uint16_t regno = PARAM1 | PARAM2;
   uorreg_t value = mfspr(regno);
 
+  if (regno >= OR1K_EXT_SPR_GROUP && regno <= OR1K_EXT_SPR_GROUP + 2
+      && !(cpu_state.sprs[SPR_SR] & SPR_SR_SM))
+    {
+      except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
+      return;
+    }
   if ((regno == SPR_FPCSR) ||
       (cpu_state.sprs[SPR_SR] & SPR_SR_SM) ||
       // TODO: Check if this SPR should actually be allowed to be read with
@@ -923,6 +947,8 @@ INSTRUCTION (l_mfspr) {
       (!(cpu_state.sprs[SPR_SR] & SPR_SR_SM) &&
        (cpu_state.sprs[SPR_SR] & SPR_SR_SUMRA)))
     SET_PARAM0(value);
+  else if (tensor_running)
+    except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
   else
     {
       SET_PARAM0(0);
@@ -1231,4 +1257,21 @@ INSTRUCTION (l_cust3) {
 INSTRUCTION (l_cust4) {
 }
 INSTRUCTION (lf_cust1) {
+}
+
+INSTRUCTION (lw_execute) {
+  uint32_t insn = current->insn;
+  unsigned int dest = (insn >> 21) & 31;
+  uint32_t value = matrix_result (insn & 0x7ff, evalsim_reg (dest),
+                                  evalsim_reg ((insn >> 16) & 31),
+                                  evalsim_reg ((insn >> 11) & 31));
+  setsim_reg (dest, value);
+}
+
+INSTRUCTION (ly_execute) {
+  tensor_execute (current->insn);
+}
+
+INSTRUCTION (lv_unavailable) {
+  except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
 }

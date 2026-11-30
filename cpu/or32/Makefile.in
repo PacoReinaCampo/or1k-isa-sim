@@ -133,7 +133,7 @@ am__libarch_la_SOURCES_DIST = execute.c or32.c simpl32-defs.h
 @GENERATE_NEEDED_FALSE@	libarch_la-or32.lo
 @GENERATE_NEEDED_TRUE@am_libarch_la_OBJECTS = libarch_la-execute.lo \
 @GENERATE_NEEDED_TRUE@	libarch_la-or32.lo
-am__dist_EXTRA_libarch_la_SOURCES_DIST = insnset.c
+am__dist_EXTRA_libarch_la_SOURCES_DIST = insnset.c wdx.c ydx.c
 libarch_la_OBJECTS = $(am_libarch_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -360,7 +360,7 @@ top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 noinst_LTLIBRARIES = libarch.la
-@GENERATE_NEEDED_TRUE@EXTRA_DIST = insnset.c
+@GENERATE_NEEDED_TRUE@EXTRA_DIST = insnset.c wdx.c ydx.c
 @GENERATE_NEEDED_FALSE@libarch_la_SOURCES = execute.c         \
 @GENERATE_NEEDED_FALSE@                     or32.c            \
 @GENERATE_NEEDED_FALSE@		     simpl32-defs.h 
@@ -377,7 +377,7 @@ noinst_LTLIBRARIES = libarch.la
 @GENERATE_NEEDED_TRUE@                     simpl32-defs.h
 
 @GENERATE_NEEDED_TRUE@generate_CFLAGS = $(AM_CFLAGS)
-@GENERATE_NEEDED_FALSE@dist_EXTRA_libarch_la_SOURCES = insnset.c
+@GENERATE_NEEDED_FALSE@dist_EXTRA_libarch_la_SOURCES = insnset.c wdx.c ydx.c
 
 # If the simulator was first built without --enable-simple and then with it,
 # then also remove these two files

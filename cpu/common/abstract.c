@@ -833,10 +833,10 @@ set_mem32 (oraddr_t memaddr, uint32_t value, int *breakpoint)
 
   if ((phys_memaddr & ~3) == cpu_state.loadlock_addr)
     cpu_state.loadlock_active = 0;
-
   /* If we produced exception don't set anything */
   if (except_pending)
     return;
+  or1k_tensor_invalidate_reservations (phys_memaddr);
 
   if (config.pcu.enabled)
     pcu_count_event(SPR_PCMR_SA);
@@ -921,10 +921,10 @@ set_mem16 (oraddr_t memaddr, uint16_t value, int *breakpoint)
 
   if ((phys_memaddr & ~3) == cpu_state.loadlock_addr)
     cpu_state.loadlock_active = 0;
-
   /* If we produced exception don't set anything */
   if (except_pending)
     return;
+  or1k_tensor_invalidate_reservations (phys_memaddr);
 
   if (config.pcu.enabled)
     pcu_count_event(SPR_PCMR_SA);
@@ -1001,10 +1001,10 @@ set_mem8 (oraddr_t memaddr, uint8_t value, int *breakpoint)
 
   if ((phys_memaddr & ~3) == cpu_state.loadlock_addr)
     cpu_state.loadlock_active = 0;
-
   /* If we produced exception don't set anything */
   if (except_pending)
     return;
+  or1k_tensor_invalidate_reservations (phys_memaddr);
 
   if (config.pcu.enabled)
     pcu_count_event(SPR_PCMR_SA);

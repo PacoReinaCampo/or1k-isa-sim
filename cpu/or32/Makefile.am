@@ -25,7 +25,7 @@ noinst_LTLIBRARIES = libarch.la
 
 if GENERATE_NEEDED
 
-EXTRA_DIST         = insnset.c
+EXTRA_DIST         = insnset.c wdx.c ydx.c
 
 libarch_la_SOURCES = execute.c         \
                      or32.c            \
@@ -52,7 +52,7 @@ libarch_la_SOURCES = execute.c         \
                      or32.c            \
 		     simpl32-defs.h 
 
-dist_EXTRA_libarch_la_SOURCES = insnset.c
+dist_EXTRA_libarch_la_SOURCES = insnset.c wdx.c ydx.c
 
 endif
 

@@ -50,6 +50,9 @@ except_handle (oraddr_t except, oraddr_t ea)
 {
   oraddr_t except_vector;
 
+  if (or1k_tensor_agent_exception (except))
+    return;
+
   /* context switches abort load link / store conditional sequences */
   cpu_state.loadlock_active = 0;
 

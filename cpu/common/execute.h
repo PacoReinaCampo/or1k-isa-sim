@@ -78,6 +78,8 @@ extern struct hist_exec *hist_exec_tail;
 /* Prototypes for external use */
 extern void      dumpreg ();
 extern void      trace_instr ();
+extern int       or1k_tensor_agent_exception (oraddr_t vector);
+extern void      or1k_tensor_invalidate_reservations (oraddr_t address);
 extern void      dump_exe_log ();
 extern void      dump_exe_bin_insn_log (struct iqueue_entry *current);
 

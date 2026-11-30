@@ -110,4 +110,8 @@ extern void lf_sfne_s PARAMS ((struct iqueue_entry *));
 extern void lf_sub_s PARAMS((struct iqueue_entry *));
 extern void l_none PARAMS((struct iqueue_entry *));
 
+extern void lv_unavailable (struct iqueue_entry *);
+extern void lw_execute (struct iqueue_entry *);
+extern void ly_execute (struct iqueue_entry *);
+
 #endif	/* SIMPLE32_DEFS__H */
