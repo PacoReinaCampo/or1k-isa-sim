@@ -72,6 +72,11 @@ except_handle (oraddr_t except, oraddr_t ea)
   cpu_state.sprs[SPR_EEAR_BASE] = ea;
   cpu_state.sprs[SPR_ESR_BASE] = cpu_state.sprs[SPR_SR];
 
+  if (cpu_state.delay_insn)
+    cpu_state.sprs[SPR_SR] |= SPR_SR_DSX;
+  else
+    cpu_state.sprs[SPR_SR] &= ~SPR_SR_DSX;
+
   cpu_state.sprs[SPR_SR] &= ~SPR_SR_OVE;	/* Disable overflow flag exception. */
 
   cpu_state.sprs[SPR_SR] |= SPR_SR_SM;	/* SUPV mode */

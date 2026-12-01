@@ -304,7 +304,7 @@ init_defconfig ()
 
   /* CPU */
   cpu_state.sprs[SPR_VR]      = 0;
-  cpu_state.sprs[SPR_UPR]     = SPR_UPR_UP | SPR_UPR_TTP;
+  cpu_state.sprs[SPR_UPR]     = SPR_UPR_UP | SPR_UPR_TTP | SPR_UPR_MP;
   cpu_state.sprs[SPR_SR]      = SPR_SR_FO  | SPR_SR_SM;
 #ifndef OR32_NODELAY
   cpu_state.sprs[SPR_CPUCFGR] = SPR_CPUCFGR_OB32S;

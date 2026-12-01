@@ -743,6 +743,10 @@ INSTRUCTION (l_jr) {
       }
     }
 }
+/* The synchronization instructions have no additional effect in this model.  */
+INSTRUCTION (l_none) {
+}
+
 INSTRUCTION (l_rfe) {
   if (tensor_running)
     {
@@ -1251,10 +1255,13 @@ INSTRUCTION (l_cust1) {
     int src2r = current->insn >> 9;*/
 }
 INSTRUCTION (l_cust2) {
+  except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
 }
 INSTRUCTION (l_cust3) {
+  except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
 }
 INSTRUCTION (l_cust4) {
+  except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
 }
 INSTRUCTION (lf_cust1) {
 }

@@ -73,17 +73,14 @@ int output_function (FILE *fo, const char *func_name, int level)
     return 1;
   }
 
-  while (!feof (fi)) {
+  for (;;) {
     char line[10000], *str = line;
     char *res;
 
     res = fgets (str, sizeof (line), fi);
 
     if (NULL == res)
-      {
-	fclose (fi);			/* Mark Jarvin patch */
-	return  1;
-      }
+      break;
 
     line[sizeof (line) - 1] = 0;
     line_num++;
@@ -130,6 +127,12 @@ int output_function (FILE *fo, const char *func_name, int level)
       }
     }
   }
+  /* Some handlers, including l_invalid, are defined outside insnset.c.  */
+  if (ferror (fi))
+    {
+      fclose (fi);
+      return 1;
+    }
   shift_fprintf (level, fo, "%s ();\n", func_name);
 
   fclose(fi);
