@@ -437,6 +437,23 @@ INSTRUCTION (l_mul) {
   }
 
 }
+/* A full 32-by-32 product fits in MACHI:MACLO without flag updates. */
+INSTRUCTION (l_muld) {
+  ULONGEST product = (ULONGEST) ((LONGEST) (orreg_t) PARAM0
+                                * (LONGEST) (orreg_t) PARAM1);
+
+  cpu_state.sprs[SPR_MACLO] = (uorreg_t) product;
+  cpu_state.sprs[SPR_MACHI] = (uorreg_t) (product >> 32);
+}
+
+INSTRUCTION (l_muldu) {
+  ULONGEST product = (ULONGEST) (uorreg_t) PARAM0
+    * (ULONGEST) (uorreg_t) PARAM1;
+
+  cpu_state.sprs[SPR_MACLO] = (uorreg_t) product;
+  cpu_state.sprs[SPR_MACHI] = (uorreg_t) (product >> 32);
+}
+
 INSTRUCTION (l_mulu) {
   uorreg_t   temp0, temp1, temp2;
   ULONGEST  ultemp0, ultemp1, ultemp2;

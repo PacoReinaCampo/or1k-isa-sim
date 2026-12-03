@@ -493,6 +493,13 @@ const struct or32_opcode or1ksim_or32_opcodes[] = {
    EF (l_divu), 0, it_arith},
   {"l.mulu", "rD,rA,rB", "11 0x8  DDDDD AAAAA BBBB B-11 ---- 0xB",
    EF (l_mulu), 0, it_arith},
+  {"l.muld", "rA,rB", "11 0x8  00000 AAAAA BBBB B011 0x0 0x7",
+   EF (l_muld), 0, it_arith},
+  {"l.muldu", "rA,rB", "11 0x8  00000 AAAAA BBBB B011 0x0 0xC",
+   EF (l_muldu), 0, it_arith},
+  /* GNU assemblers historically use 0xD for l.muldu. */
+  {"l.muldu", "rA,rB", "11 0x8  00000 AAAAA BBBB B011 0x0 0xD",
+   EF (l_muldu), 0, it_arith},
   {"l.extbs", "rD,rA", "11 0x8  DDDDD AAAAA ---- --00 01-- 0xC",
    EF (l_extbs), 0, it_move},
   {"l.exths", "rD,rA", "11 0x8  DDDDD AAAAA ---- --00 00-- 0xC",
