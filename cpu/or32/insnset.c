@@ -1266,17 +1266,17 @@ INSTRUCTION (l_cust4) {
 INSTRUCTION (lf_cust1) {
 }
 
-INSTRUCTION (lw_execute) {
+INSTRUCTION (wy_packed_execute) {
   uint32_t insn = current->insn;
   unsigned int dest = (insn >> 21) & 31;
-  uint32_t value = matrix_result (insn & 0x7ff, evalsim_reg (dest),
+  uint32_t value = packed_result (insn & 0x7ff, evalsim_reg (dest),
                                   evalsim_reg ((insn >> 16) & 31),
                                   evalsim_reg ((insn >> 11) & 31));
   setsim_reg (dest, value);
 }
 
-INSTRUCTION (ly_execute) {
-  tensor_execute (current->insn);
+INSTRUCTION (wy_job_execute) {
+  tensor_execute (current->insn, (current->insn >> 26) == 0x3c);
 }
 
 INSTRUCTION (lv_unavailable) {

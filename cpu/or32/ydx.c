@@ -33,6 +33,7 @@ struct tensor_job
 {
   uint32_t id;
   uint32_t context;
+  int single;
   unsigned int agent_count;
   struct tensor_agent agents[TENSOR_AGENT_COUNT];
 };
@@ -97,17 +98,18 @@ tensor_read_record (oraddr_t base, unsigned int index, unsigned int words,
 }
 
 static struct tensor_job *
-tensor_find (uint32_t id, uint32_t context)
+tensor_find (uint32_t id, uint32_t context, int single)
 {
   unsigned int i;
   for (i = 0; id && i < TENSOR_QUEUE_SIZE; ++i)
-    if (tensor_jobs[i].id == id && tensor_jobs[i].context == context)
+    if (tensor_jobs[i].id == id && tensor_jobs[i].context == context
+        && tensor_jobs[i].single == single)
       return &tensor_jobs[i];
   return NULL;
 }
 
 static uint32_t
-tensor_launch (oraddr_t address)
+tensor_launch (oraddr_t address, int single)
 {
   uint32_t header[5], buffer[4], shape[2], records[TENSOR_AGENT_COUNT][3];
   struct tensor_job *job = NULL;
@@ -120,7 +122,8 @@ tensor_launch (oraddr_t address)
         break;
       }
   if (!job || !tensor_read_record (address, 0, 5, header)
-      || header[0] != 1 || header[3] == 0 || header[3] > TENSOR_AGENT_COUNT)
+      || header[0] != 1 || header[3] == 0
+      || header[3] > (single ? 1 : TENSOR_AGENT_COUNT))
     return 0;
 
   for (i = 0; i < header[1]; ++i)
@@ -166,6 +169,7 @@ tensor_launch (oraddr_t address)
   sbuf_load ();
   job->agent_count = header[3];
   job->context = tensor_context ();
+  job->single = single;
   /* The queue is bounded.  Do not recycle a live ID after wraparound. */
   do
     {
@@ -260,7 +264,7 @@ tensor_schedule (void)
 }
 
 static void
-tensor_execute (uint32_t insn)
+tensor_execute (uint32_t insn, int single)
 {
   unsigned int op = insn & 3;
   unsigned int dest = (insn >> 21) & 31, src = (insn >> 16) & 31;
@@ -274,10 +278,10 @@ tensor_execute (uint32_t insn)
     }
 
   if (op == 0)
-    result = tensor_launch (value);
+    result = tensor_launch (value, single);
   else
     {
-      job = tensor_find (value, tensor_context ());
+      job = tensor_find (value, tensor_context (), single);
       result = tensor_status (job);
       if (op == 2 && job)
         {
