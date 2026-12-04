@@ -175,29 +175,24 @@ INSTRUCTION (l_addc) {
     or1k_mstats.byteadd++;
 }
 INSTRUCTION (l_swa) {
-  int old_cyc = 0;
-  uint32_t swa_success = 0;
+  int old_cyc = runtime.sim.mem_cycles;
+  int stored = set_mem32_atomic (PARAM0, PARAM1, &breakpoint);
 
-  if (config.cpu.sbuf_len)
-    old_cyc = runtime.sim.mem_cycles;
+  if (except_pending)
+    return;
 
-  if (cpu_state.loadlock_addr == dmmu_translate (PARAM0, 0)
-      && cpu_state.loadlock_active) {
-    swa_success = 1;
-    set_mem32(PARAM0, PARAM1, &breakpoint);
-    if (config.cpu.sbuf_len) {
-      int t = runtime.sim.mem_cycles;
-      runtime.sim.mem_cycles = old_cyc;
-      sbuf_store (t - old_cyc);
-    }
-  }
-
-  if (swa_success)
+  if (stored)
+    {
       cpu_state.sprs[SPR_SR] |= SPR_SR_F;
+      if (config.cpu.sbuf_len)
+        {
+          int write_cycles = runtime.sim.mem_cycles - old_cyc;
+          runtime.sim.mem_cycles = old_cyc;
+          sbuf_store (write_cycles);
+        }
+    }
   else
-      cpu_state.sprs[SPR_SR] &= ~SPR_SR_F;
-
-  cpu_state.loadlock_active = 0;
+    cpu_state.sprs[SPR_SR] &= ~SPR_SR_F;
 }
 INSTRUCTION (l_sw) {
   int old_cyc = 0;
@@ -233,9 +228,7 @@ INSTRUCTION (l_lwa) {
   uint32_t val;
   if (config.cpu.sbuf_len)
     sbuf_load ();
-  val = eval_mem32(PARAM1, &breakpoint);
-  cpu_state.loadlock_active = 1;
-  cpu_state.loadlock_addr = dmmu_translate (PARAM1, 0);
+  val = eval_mem32_atomic (PARAM1, &breakpoint);
   /* If eval operand produced exception don't set anything. JPB changed to
      trigger on breakpoint, as well as except_pending (seemed to be a bug). */
   if (!(except_pending || breakpoint))
@@ -297,6 +290,11 @@ INSTRUCTION (l_lhz) {
 }
 INSTRUCTION (l_movhi) {
   SET_PARAM0(PARAM1 << 16);
+}
+INSTRUCTION (l_adrp) {
+  uorreg_t page = cpu_state.pc & 0xffffe000U;
+  uorreg_t offset = (uorreg_t) PARAM1 << 13;
+  SET_PARAM0 (page + offset);
 }
 INSTRUCTION (l_and) {
   uorreg_t temp1;
@@ -710,7 +708,7 @@ INSTRUCTION (l_jalr) {
   /* Badly aligned destination or use of link register triggers an exception */
   uorreg_t  temp1 = PARAM0;
 
-  if (REG_PARAM0 == LINK_REGNO)
+  if (((current->insn >> 11) & 31) == LINK_REGNO)
     {
       except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
     }
@@ -765,7 +763,7 @@ INSTRUCTION (l_none) {
 }
 
 INSTRUCTION (l_rfe) {
-  if (tensor_running)
+  if (tensor_running || !(cpu_state.sprs[SPR_SR] & SPR_SR_SM))
     {
       except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
       return;
@@ -941,41 +939,31 @@ INSTRUCTION (l_mtspr) {
       return;
     }
 
-  if ((regno == SPR_FPCSR) ||
-      (cpu_state.sprs[SPR_SR] & SPR_SR_SM))
-    mtspr(regno, value);
-  else if (tensor_running)
+  if (regno == SPR_FPCSR || (cpu_state.sprs[SPR_SR] & SPR_SR_SM))
+    {
+      /* The guest NPC redirects the next instruction, without moving PPC. */
+      if (regno == SPR_NPC)
+        {
+          pcnext = value;
+          next_delay_insn = 0;
+        }
+      else
+        mtspr (regno, value);
+    }
+  else
     except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
-  else {
-    PRINTF("WARNING: trying to write SPR while SR[SUPV] is cleared.\n");
-    sim_done();
-  }
 }
 INSTRUCTION (l_mfspr) {
   uint16_t regno = PARAM1 | PARAM2;
-  uorreg_t value = mfspr(regno);
+  uorreg_t sr = cpu_state.sprs[SPR_SR];
 
-  if (regno >= OR1K_EXT_SPR_GROUP && regno <= OR1K_EXT_SPR_GROUP + 2
-      && !(cpu_state.sprs[SPR_SR] & SPR_SR_SM))
-    {
-      except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
-      return;
-    }
-  if ((regno == SPR_FPCSR) ||
-      (cpu_state.sprs[SPR_SR] & SPR_SR_SM) ||
-      // TODO: Check if this SPR should actually be allowed to be read with
-      // SR's SM==0 and SUMRA==1
-      (!(cpu_state.sprs[SPR_SR] & SPR_SR_SM) &&
-       (cpu_state.sprs[SPR_SR] & SPR_SR_SUMRA)))
-    SET_PARAM0(value);
-  else if (tensor_running)
-    except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
+  /* SUMRA does not expose the extension capability registers to user mode. */
+  if ((sr & SPR_SR_SM) || regno == SPR_FPCSR ||
+      ((sr & SPR_SR_SUMRA) &&
+       !(regno >= OR1K_EXT_SPR_GROUP && regno <= OR1K_EXT_SPR_GROUP + 2)))
+    SET_PARAM0 (regno == SPR_NPC ? pcnext : mfspr (regno));
   else
-    {
-      SET_PARAM0(0);
-      PRINTF("WARNING: trying to read SPR while SR[SUPV] and SR[SUMRA] is cleared.\n");
-      sim_done();
-  }
+    except_handle (EXCEPT_ILLEGAL, cpu_state.pc);
 }
 INSTRUCTION (l_sys) {
   except_handle(EXCEPT_SYSCALL, cpu_state.sprs[SPR_EEAR_BASE]);
@@ -1109,6 +1097,12 @@ INSTRUCTION (l_msb) {
   }
 
 }
+INSTRUCTION (l_macu) {
+  mac_unsigned (PARAM0, PARAM1, 0);
+}
+INSTRUCTION (l_msbu) {
+  mac_unsigned (PARAM0, PARAM1, 1);
+}
 INSTRUCTION (l_macrc) {
   orreg_t lo;
   /* No need for synchronization here -- all MAC instructions are 1 cycle long.  */
@@ -1144,50 +1138,59 @@ INSTRUCTION (lf_add_s) {
   float_set_rm();
   SET_PARAM0(float32_add((unsigned int)PARAM1,(unsigned int)PARAM2));
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 INSTRUCTION (lf_div_s) {
   if (config.cpu.hardfloat) {
   float_set_rm();
   SET_PARAM0(float32_div((unsigned int)PARAM1,(unsigned int)PARAM2));
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 INSTRUCTION (lf_ftoi_s) {
   if (config.cpu.hardfloat) {
   float_set_rm();
   SET_PARAM0(float32_to_int32((unsigned int)PARAM1));
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 INSTRUCTION (lf_itof_s) {
   if (config.cpu.hardfloat) {
   float_set_rm();
   SET_PARAM0(int32_to_float32((unsigned int)PARAM1));
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 INSTRUCTION (lf_madd_s) {
-  if (config.cpu.hardfloat) {
-  float_set_rm();
-  SET_PARAM0(float32_add((unsigned int)PARAM0, float32_mul((unsigned int)PARAM1,(unsigned int)PARAM2)));
-  // Note: this ignores flags from the multiply!
-  float_set_flags();
-  } else l_invalid();
+  if (config.cpu.hardfloat)
+    {
+      float64 accumulator = ((float64) cpu_state.sprs[SPR_FPMADDHI] << 32)
+        | cpu_state.sprs[SPR_FPMADDLO];
+      float_set_rm ();
+      /* A binary32 product fits exactly in binary64. Round only the sum. */
+      float64 left = float32_to_float64 ((float32) PARAM1);
+      float64 right = float32_to_float64 ((float32) PARAM2);
+      float64 result = float64_add (accumulator, float64_mul (left, right));
+      cpu_state.sprs[SPR_FPMADDLO] = (uorreg_t) result;
+      cpu_state.sprs[SPR_FPMADDHI] = (uorreg_t) (result >> 32);
+      float_set_flags ();
+    }
+  else
+    raise_illegal_instruction ();
 }
 INSTRUCTION (lf_mul_s) {
   if (config.cpu.hardfloat) {
   float_set_rm();
   SET_PARAM0(float32_mul((unsigned int)PARAM1,(unsigned int)PARAM2));
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 INSTRUCTION (lf_rem_s) {
   if (config.cpu.hardfloat) {
   float_set_rm();
   SET_PARAM0(float32_rem((unsigned int)PARAM1,(unsigned int)PARAM2));
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 INSTRUCTION (lf_sfeq_s) {
   if (config.cpu.hardfloat) {
@@ -1197,7 +1200,7 @@ INSTRUCTION (lf_sfeq_s) {
   else
     cpu_state.sprs[SPR_SR] &= ~SPR_SR_F;
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 INSTRUCTION (lf_sfge_s) {
   if (config.cpu.hardfloat) {
@@ -1209,7 +1212,7 @@ INSTRUCTION (lf_sfge_s) {
   else
     cpu_state.sprs[SPR_SR] &= ~SPR_SR_F;
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 INSTRUCTION (lf_sfgt_s) {
   if (config.cpu.hardfloat) {
@@ -1221,7 +1224,7 @@ INSTRUCTION (lf_sfgt_s) {
   else
     cpu_state.sprs[SPR_SR] &= ~SPR_SR_F;
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 INSTRUCTION (lf_sfle_s) {
   if (config.cpu.hardfloat) {
@@ -1233,7 +1236,7 @@ INSTRUCTION (lf_sfle_s) {
   else
     cpu_state.sprs[SPR_SR] &= ~SPR_SR_F;
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 INSTRUCTION (lf_sflt_s) {
   if (config.cpu.hardfloat) {
@@ -1245,7 +1248,7 @@ INSTRUCTION (lf_sflt_s) {
   else
     cpu_state.sprs[SPR_SR] &= ~SPR_SR_F;
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 INSTRUCTION (lf_sfne_s) {
   if (config.cpu.hardfloat) {
@@ -1255,14 +1258,14 @@ INSTRUCTION (lf_sfne_s) {
   else
     cpu_state.sprs[SPR_SR] &= ~SPR_SR_F;
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 INSTRUCTION (lf_sub_s) {
   if (config.cpu.hardfloat) {
   float_set_rm();
   SET_PARAM0(float32_sub((unsigned int)PARAM1,(unsigned int)PARAM2));
   float_set_flags();
-  } else l_invalid();
+  } else raise_illegal_instruction ();
 }
 
 /******* Custom instructions *******/

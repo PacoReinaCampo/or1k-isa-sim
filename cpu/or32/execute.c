@@ -864,6 +864,14 @@ cpu_reset ()
   sbuf_count       = 0;
   sbuf_prev_cycles = 0;
 
+  if (config.cpu.hardfloat)
+    cpu_state.sprs[SPR_CPUCFGR] |= SPR_CPUCFGR_OF32S;
+  else
+    cpu_state.sprs[SPR_CPUCFGR] &= ~SPR_CPUCFGR_OF32S;
+  cpu_state.sprs[SPR_FPCSR] = 0;
+  cpu_state.sprs[SPR_FPMADDLO] = 0;
+  cpu_state.sprs[SPR_FPMADDHI] = 0;
+
   /* Initialise execution history circular buffer */
   for (i = 0; i < HISTEXEC_LEN; i++)
     {
@@ -963,6 +971,12 @@ cpu_clock ()
 /*---------------------------------------------------------------------------*/
 /*!If decoding cannot be found, call this function                           */
 /*---------------------------------------------------------------------------*/
+static void
+raise_illegal_instruction (void)
+{
+  except_handle (EXCEPT_ILLEGAL, cpu_state.iqueue.insn_addr);
+}
+
 #if SIMPLE_EXECUTION
 void
 l_invalid (struct iqueue_entry *current)
@@ -972,7 +986,7 @@ void
 l_invalid ()
 {
 #endif
-  except_handle (EXCEPT_ILLEGAL, cpu_state.iqueue.insn_addr);
+  raise_illegal_instruction ();
 
 }	/* l_invalid() */
 
@@ -1126,6 +1140,32 @@ float_set_flags ()
   // Now clear softfloat's flags:
   float_exception_flags = 0;
   
+}
+
+static void
+mac_unsigned (uorreg_t a, uorreg_t b, int subtract)
+{
+  ULONGEST acc = ((ULONGEST) cpu_state.sprs[SPR_MACHI] << 32)
+    | cpu_state.sprs[SPR_MACLO];
+  ULONGEST product = (ULONGEST) a * b;
+  ULONGEST result = subtract ? acc - product : acc + product;
+  int carry = subtract ? acc < product : result < acc;
+
+  cpu_state.sprs[SPR_MACLO] = (uorreg_t) result;
+  cpu_state.sprs[SPR_MACHI] = (uorreg_t) (result >> 32);
+
+  if (carry)
+    cpu_state.sprs[SPR_SR] |= SPR_SR_CY;
+  else
+    cpu_state.sprs[SPR_SR] &= ~SPR_SR_CY;
+
+  if (carry && (cpu_state.sprs[SPR_SR] & SPR_SR_OVE) &&
+      (cpu_state.sprs[SPR_CPUCFGR] & SPR_CPUCFGR_AECSRP) &&
+      (cpu_state.sprs[SPR_AECR] & SPR_AECR_CYMACADDE))
+    {
+      cpu_state.sprs[SPR_AESR] = SPR_AESR_CYMACADDE;
+      except_handle (EXCEPT_RANGE, cpu_state.pc);
+    }
 }
 
 #if COMPLEX_EXECUTION

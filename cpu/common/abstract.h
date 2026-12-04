@@ -138,9 +138,11 @@ extern struct hist_exec   *hist_exec_tail;
 
 /* Function prototypes for external use */
 extern uint32_t            eval_mem32 (oraddr_t memaddr, int *);
+extern uint32_t            eval_mem32_atomic (oraddr_t memaddr, int *);
 extern uint16_t            eval_mem16 (oraddr_t memaddr, int *);
 extern uint8_t             eval_mem8 (oraddr_t memaddr, int *);
 extern void                set_mem32 (oraddr_t memaddr, uint32_t value, int *);
+extern int                 set_mem32_atomic (oraddr_t memaddr, uint32_t value, int *);
 extern void                set_mem16 (oraddr_t memaddr, uint16_t value, int *);
 extern void                set_mem8 (oraddr_t memaddr, uint8_t value, int *);
 extern void                dump_memory (oraddr_t  from,

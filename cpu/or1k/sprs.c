@@ -55,6 +55,12 @@ void mtspr(uint16_t regno, const uorreg_t value)
 {
   uorreg_t prev_val;
 
+  if (!config.pic.enabled && (regno == SPR_PICMR || regno == SPR_PICSR))
+    return;
+
+  if (!config.cpu.hardfloat && (regno == SPR_FPMADDLO || regno == SPR_FPMADDHI))
+    return;
+
   prev_val = cpu_state.sprs[regno];
   cpu_state.sprs[regno] = value;
 
@@ -168,7 +174,7 @@ void mtspr(uint16_t regno, const uorreg_t value)
     break;
   default:
     /* Mask reserved bits in DTLBMR and DTLBMR registers */
-    if ( (regno >= SPR_DTLBMR_BASE(0)) && (regno < SPR_DTLBTR_LAST(3))) {
+    if ( (regno >= SPR_DTLBMR_BASE(0)) && (regno <= SPR_DTLBTR_LAST(3))) {
       if((regno & 0xff) < 0x80)
         cpu_state.sprs[regno] = DADDR_PAGE(value) | 
                               (value & (SPR_DTLBMR_V | SPR_DTLBMR_PL1 | SPR_DTLBMR_CID | SPR_DTLBMR_LRU));
@@ -180,7 +186,7 @@ void mtspr(uint16_t regno, const uorreg_t value)
     }
 
     /* Mask reseved bits in ITLBMR and ITLBMR registers */
-    if ( (regno >= SPR_ITLBMR_BASE(0)) && (regno < SPR_ITLBTR_LAST(3))) {
+    if ( (regno >= SPR_ITLBMR_BASE(0)) && (regno <= SPR_ITLBTR_LAST(3))) {
       if((regno & 0xff) < 0x80)
         cpu_state.sprs[regno] = IADDR_PAGE(value) | 
                               (value & (SPR_ITLBMR_V | SPR_ITLBMR_PL1 | SPR_ITLBMR_CID | SPR_ITLBMR_LRU));
@@ -224,9 +230,17 @@ uorreg_t mfspr(const uint16_t regno)
       }
     break;
 
+  case SPR_PICMR:
+  case SPR_PICSR:
+    if (!config.pic.enabled)
+      ret = 0;
+    break;
+
   case SPR_TTCR:
     ret = spr_read_ttcr();
     break;
+  case SPR_FPMADDLO:
+  case SPR_FPMADDHI:
   case SPR_FPCSR:
     // If hard floating point is disabled - return 0
     if (!config.cpu.hardfloat)

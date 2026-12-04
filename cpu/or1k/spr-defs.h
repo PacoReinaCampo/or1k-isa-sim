@@ -144,6 +144,8 @@
 /* MAC group */
 #define SPR_MACLO 	(SPRGROUP_MAC + 1)
 #define SPR_MACHI 	(SPRGROUP_MAC + 2)
+#define SPR_FPMADDLO    (SPRGROUP_MAC + 3)
+#define SPR_FPMADDHI    (SPRGROUP_MAC + 4)
 
 /* Debug group */
 #define SPR_DVR(N)	(SPRGROUP_D + (N))

@@ -472,8 +472,8 @@ evalsim_mem8 (oraddr_t memaddr, oraddr_t vaddr)
  *
  * STATISTICS OK (only used for cpu_access, that is architectural access)
  */
-uint32_t
-eval_mem32 (oraddr_t memaddr, int *breakpoint)
+static uint32_t
+load_mem32 (oraddr_t memaddr, int *breakpoint, int reserve)
 {
   uint32_t temp;
   oraddr_t phys_memaddr;
@@ -505,7 +505,25 @@ eval_mem32 (oraddr_t memaddr, int *breakpoint)
   if (config.debug.enabled)
     *breakpoint += check_debug_unit (DebugLoadData, temp);
 
+  if (reserve && !except_pending && !*breakpoint)
+    {
+      cpu_state.loadlock_addr = phys_memaddr;
+      cpu_state.loadlock_active = 1;
+    }
+
   return temp;
+}
+
+uint32_t
+eval_mem32 (oraddr_t memaddr, int *breakpoint)
+{
+  return load_mem32 (memaddr, breakpoint, 0);
+}
+
+uint32_t
+eval_mem32_atomic (oraddr_t memaddr, int *breakpoint)
+{
+  return load_mem32 (memaddr, breakpoint, 1);
 }
 
 /* for simulator accesses, the ones that cpu wouldn't do
@@ -815,27 +833,43 @@ setsim_mem8 (oraddr_t memaddr, oraddr_t vaddr, uint8_t value)
  *                 wether this is cpu or architectual access is yet to 
  *                 be decided)
  */
-void
-set_mem32 (oraddr_t memaddr, uint32_t value, int *breakpoint)
+static int
+store_mem32 (oraddr_t memaddr, uint32_t value, int *breakpoint, int atomic)
 {
   oraddr_t phys_memaddr;
 
-  if (config.sim.mprofile)
+  if (!atomic && config.sim.mprofile)
     mprofile (memaddr, MPROF_32 | MPROF_WRITE);
 
   if (memaddr & 3)
     {
       except_handle (EXCEPT_ALIGN, memaddr);
-      return;
+      return 0;
     }
 
-  phys_memaddr = dmmu_translate (memaddr, 1);;
-
-  if ((phys_memaddr & ~3) == cpu_state.loadlock_addr)
-    cpu_state.loadlock_active = 0;
-  /* If we produced exception don't set anything */
+  phys_memaddr = dmmu_translate (memaddr, 1);
   if (except_pending)
-    return;
+    return 0;
+
+  if (atomic)
+    {
+      int reserved = cpu_state.loadlock_active
+        && cpu_state.loadlock_addr == phys_memaddr;
+      cpu_state.loadlock_active = 0;
+
+      if (!verify_memoryarea (phys_memaddr))
+        {
+          except_handle (EXCEPT_BUSERR, memaddr);
+          return 0;
+        }
+      if (!reserved)
+        return 0;
+      if (config.sim.mprofile)
+        mprofile (memaddr, MPROF_32 | MPROF_WRITE);
+    }
+  else if ((phys_memaddr & ~3) == cpu_state.loadlock_addr)
+    cpu_state.loadlock_active = 0;
+
   or1k_tensor_invalidate_reservations (phys_memaddr);
 
   if (config.pcu.enabled)
@@ -855,6 +889,19 @@ set_mem32 (oraddr_t memaddr, uint32_t value, int *breakpoint)
   if (cur_area && cur_area->log)
     fprintf (cur_area->log, "[%" PRIxADDR "] -> write %08" PRIx32 "\n",
 	     memaddr, value);
+  return !except_pending;
+}
+
+void
+set_mem32 (oraddr_t memaddr, uint32_t value, int *breakpoint)
+{
+  store_mem32 (memaddr, value, breakpoint, 0);
+}
+
+int
+set_mem32_atomic (oraddr_t memaddr, uint32_t value, int *breakpoint)
+{
+  return store_mem32 (memaddr, value, breakpoint, 1);
 }
 
 /* 
